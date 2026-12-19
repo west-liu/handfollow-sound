@@ -20,8 +20,10 @@ handfollow_sound/
 │   ├── firmware/micropython/  # 机械手固件参考
 │   └── models/            # hand_landmarker / gesture_recognizer / holistic .task
 ├── assets/
+│   ├── music/classic/      # 经典分轨 mp3
 │   ├── music/loops/       # 分轨循环采样（bass/ney/oud/perc/kick）
 │   └── vj/                # VJ 视觉素材（mp4 / jpg）
+├── docs/                  # 音乐提示词、双语演讲稿
 ├── tools/ffmpeg.exe        # 视频转码用（大二进制，未进 Git，见下方说明）
 └── app/launch.ps1 / restart.ps1 / compile_check.ps1   # 辅助脚本
 ```

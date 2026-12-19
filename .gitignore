@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# 调试备份
+*.bak
+*.bak-*
+*.bak2
+*.pre-redesign.bak
+
+# 日志与调试产物
+app/*.log
+app/_out.log
+app/_err.log
+app/*.wav
+app/*.png
+
+# 音频解码缓存（可再生）
+assets/music/.cache/
+
+# 大二进制（ffmpeg 静态构建，需自行下载到 tools/ffmpeg.exe）
+tools/ffmpeg.exe

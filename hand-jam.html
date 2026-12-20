@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HAND//FOLLOW 1.5.3 · LIVE MIDI + VJ</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Archivo+Black&display=swap">
+<style>
+  :root{
+    --bg:#0D0D0B; --panel:#161613; --panel2:#1E1E18; --line:#2A2A24;
+    --green:#B7EF3F; --ink:#F2F2EC; --muted:#8A8A7E; --dim:#6E6E62;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Noto Sans SC",system-ui,sans-serif;
+    min-height:100vh; padding:22px 24px 40px;
+  }
+  .wrap{max-width:1280px;margin:0 auto}
+  /* header */
+  h1{font-family:"Archivo Black","Noto Sans SC",sans-serif;font-size:clamp(30px,4vw,42px);letter-spacing:.02em;line-height:1}
+  .title-bar{width:120px;height:5px;background:var(--green);border-radius:3px;margin:10px 0 12px}
+  .sub{color:var(--muted);font-size:13px;letter-spacing:.14em}
+  /* layout */
+  .layout{display:grid;grid-template-columns:430px 1fr;gap:22px;margin-top:22px}
+  @media(max-width:980px){.layout{grid-template-columns:1fr}}
+  /* stage */
+  .stage{
+    position:relative;background:#000;border:1px solid var(--line);border-radius:16px;
+    overflow:hidden;aspect-ratio:4/3;
+  }
+  video{display:none}
+  canvas{width:100%;height:100%;display:block}
+  .hint{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;text-align:center;padding:24px}
+  .hint .big{font-size:18px;font-weight:700}
+  .hint .small{color:var(--muted);font-size:13px;max-width:380px}
+  /* camera row */
+  .cam-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px;align-items:center}
+  .field{
+    background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+    padding:10px 14px;font-size:13px;color:var(--ink);min-width:120px;
+  }
+  .field.wide{flex:1}
+  button{
+    font-family:inherit;cursor:pointer;border-radius:10px;font-weight:700;font-size:13px;
+    padding:10px 14px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);
+  }
+  button.ghost{background:var(--panel2)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .vj{background:var(--green);color:#0D0D0B;border-color:var(--green)}
+  .vj.off{background:var(--panel2);color:var(--ink);border-color:var(--line)}
+  .model-row{display:flex;gap:12px;align-items:center;margin-top:16px}
+  .model-row label{color:var(--muted);font-size:13px;white-space:nowrap}
+  .model-hint{color:var(--dim);font-size:12px;margin-top:10px;line-height:1.6}
+  .show-hand{
+    position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:6;
+    display:flex;align-items:center;gap:9px;white-space:nowrap;
+    background:rgba(22,22,19,.82);border:1px solid var(--green);color:var(--green);
+    border-radius:999px;padding:10px 18px;backdrop-filter:blur(4px);
+    font-family:"Archivo Black","Noto Sans SC",sans-serif;font-size:15px;letter-spacing:.06em;
+    box-shadow:3px 3px 0 #000;
+  }
+  .show-hand .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green);animation:pulse 1.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+  /* right cards */
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+  .card-title{color:var(--muted);font-size:13px;letter-spacing:.12em;margin-bottom:14px}
+  .mode-row{display:flex;gap:22px;align-items:center;margin-bottom:14px}
+  .chk{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:700;cursor:pointer}
+  .chk input{width:16px;height:16px;accent-color:var(--green)}
+  .btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .hint-txt{color:var(--muted);font-size:12px;margin-bottom:14px}
+  .cur-chord{color:var(--green);font-weight:700;font-size:15px;margin-bottom:12px}
+  .port-row{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+  .port-row label{color:var(--muted);font-size:12px;white-space:nowrap;width:64px}
+  .status-line{color:var(--muted);font-size:12px;margin-top:4px}
+  /* now playing */
+  .np-row{display:flex;gap:18px}
+  .np{flex:1}
+  .np-label{color:var(--muted);font-size:12px;margin-bottom:6px}
+  .np-chord,.np-note{font-family:"Archivo Black",sans-serif;color:var(--green);font-size:40px;line-height:1}
+  .bar-loop{background:#000;color:var(--green);border-radius:8px;padding:10px 12px;margin:14px 0 10px;font-weight:700;font-size:14px}
+  .np-sub{color:var(--dim);font-size:12px;letter-spacing:.05em}
+  .adv{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px;font-weight:700}
+  .foot-note{color:var(--dim);font-size:12px;line-height:1.7;margin-top:16px}
+  /* timbre */
+  .timbre{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .chip{border:1px solid var(--line);background:var(--panel2);color:var(--muted);padding:8px 14px;border-radius:999px;font-size:13px;cursor:pointer}
+  .chip.on{color:#0D0D0B;background:var(--green);border-color:var(--green);font-weight:700}
+  .guides{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  .guide{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  @media(max-width:980px){.guides{grid-template-columns:1fr}}
+  .guide-title{color:var(--green);font-weight:700;font-size:13px;margin-bottom:8px;letter-spacing:.05em}
+  .guide-row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:4px 0;color:var(--ink)}
+  .guide-row .g{color:#8FCB26;font-weight:700;white-space:nowrap}
+  .guide-sub{color:var(--dim);font-size:12px;margin-top:8px;line-height:1.6}
+  .fb-card{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .fb-title{color:var(--green);font-weight:700;font-size:13px;margin-bottom:8px}
+  .fb-stars{display:flex;gap:6px;font-size:22px;margin-bottom:10px}
+  .fb-stars button{background:none;border:none;color:var(--line);padding:0;cursor:pointer;font-size:22px}
+  .fb-stars button.on{color:var(--green)}
+  .fb-card textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:10px;font-family:inherit;min-height:52px}
+  .fb-card .ghost{margin-top:10px}
+  .fb-ok{color:var(--green);font-size:12px;margin-top:8px;min-height:16px}
+  .err{color:#FF6B6B}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>HAND//FOLLOW</h1>
+  <div class="title-bar"></div>
+  <p class="sub">实时手势控制你的音乐</p>
+
+  <div class="layout">
+    <!-- 左侧：当前演奏 -->
+    <aside class="right">
+      <div class="card now">
+        <div class="card-title">当前演奏</div>
+        <div class="np-row">
+          <div class="np">
+            <div class="np-label">和弦 · 当前和弦</div>
+            <div class="np-chord" id="chordName">—</div>
+          </div>
+          <div class="np">
+            <div class="np-label">音符 · 当前音</div>
+            <div class="np-note" id="noteName">—</div>
+          </div>
+        </div>
+        <div class="np-sub">左手选和弦铺底 · 右手移动挑旋律 · 捏合弹重音 · 握拳打鼓点</div>
+      </div>
+
+      <div class="guides">
+        <div class="guide">
+          <div class="guide-title">左手 · 选和弦（左侧）</div>
+          <div class="guide-row"><span class="g">☝️ 1 指</span><span>C · 主和弦</span></div>
+          <div class="guide-row"><span class="g">✌️ 2 指</span><span>G7 · 属和弦</span></div>
+          <div class="guide-row"><span class="g">🤞 3 指</span><span>Am7 · 小和弦</span></div>
+          <div class="guide-row"><span class="g">🖐 4 指</span><span>Fmaj7 · 下属和弦</span></div>
+          <div class="guide-row"><span class="g">✊ 握拳</span><span>鼓点</span></div>
+        </div>
+        <div class="guide">
+          <div class="guide-title">右手 · 弹旋律（右侧）</div>
+          <div class="guide-row"><span class="g">↔ 左右</span><span>在当前和弦里选音</span></div>
+          <div class="guide-row"><span class="g">↕ 上下</span><span>换高 / 中 / 低八度</span></div>
+          <div class="guide-row"><span class="g">🤏 捏合</span><span>弹出当前音</span></div>
+          <div class="guide-row"><span class="g">✊ 握拳</span><span>鼓点</span></div>
+          <div class="guide-sub">左手稳住和弦铺底，右手随手移动挑音；移动换音自动发声，捏合补一个重音。</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 右侧：摄像头 + 控制 -->
+    <section class="left">
+      <div class="stage">
+        <video id="video" playsinline></video>
+        <canvas id="canvas" width="640" height="480"></canvas>
+        <div class="hint" id="hint">
+          <div class="big">正在打开摄像头…</div>
+          <div class="small">首次使用需授权摄像头。声音走系统默认输出；没听到声音可点下面「测试声音」。</div>
+        </div>
+        <div class="show-hand"><span class="dot"></span>伸出你的手</div>
+      </div>
+
+      <div class="cam-row">
+        <button class="ghost" id="testSoundBtn">测试声音</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="fb-card">
+    <div class="fb-title">体验怎么样？点个分，留句话都行</div>
+    <div class="fb-stars" id="fbStars">
+      <button data-r="1">★</button><button data-r="2">★</button><button data-r="3">★</button><button data-r="4">★</button><button data-r="5">★</button>
+    </div>
+    <textarea id="fbComment" placeholder="一句话说说感受（可选）"></textarea>
+    <button class="ghost" id="fbBtn">提交反馈</button>
+    <div class="fb-ok" id="fbOk"></div>
+  </div>
+</div>
+
+<script>window.WJ_PRODUCT='hand-jam';</script>
+<script src="/track.js"></script>
+<script type="module">
+import { GestureRecognizer, FilesetResolver } from "https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const hint = document.getElementById("hint");
+const statusEl = document.getElementById("status");
+const chordNameEl = document.getElementById("chordName");
+const noteNameEl = document.getElementById("noteName");
+const testSoundBtn = document.getElementById("testSoundBtn");
+let expSent = false;
+
+let recognizer = null, stream = null, raf = 0, running = false;
+let timbre = "synth", vjOn = true;
+let lastPinch = false, padOn = false, lastKick = 0;
+let lastNote = null, lastNoteT = 0;
+let audioCtx = null, master = null, bus = null, reverb = null, reverbGain = null, padNodes = null, padFreq = null;
+let chordPads = [], activeChord = null, chordPadName = null;
+let candChord=null, candSince=0, stableChord=null;
+
+// 和弦进行：C → G7 → Am7 → Fmaj7
+const CHORDS = [
+  { name: "C",    notes: [60, 64, 67] },
+  { name: "G7",    notes: [55, 59, 62, 65] },
+  { name: "Am7",   notes: [57, 60, 64, 67] },
+  { name: "Fmaj7", notes: [53, 57, 60, 65] },
+];
+const CHORD_SECONDS = 8;
+const CHAINS = [[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20],[5,9,13,17]];
+const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+
+function setStatus(t, err){ if(!statusEl) return; statusEl.innerHTML = err ? `<span class="err">${t}</span>` : t; }
+chordNameEl.textContent = currentChord().name;
+function currentChord(){
+  if(activeChord) return activeChord;
+  const t = performance.now()/1000;
+  return CHORDS[Math.floor(t/CHORD_SECONDS) % CHORDS.length];
+}
+// 和弦状态保持 100ms，避免 MediaPipe 手势抖动来回切和弦
+function stabilizeChord(raw, now){
+  if(raw===null){ stableChord=null; return null; }
+  if(raw!==candChord){ candChord=raw; candSince=now; }
+  if(now-candSince>=100) stableChord=candChord;
+  return stableChord;
+}
+function midiFreq(n){ return 440 * Math.pow(2, (n-69)/12); }
+function noteName(midi){ return NOTE_NAMES[midi%12] + (Math.floor(midi/12)-1); }
+
+function initAudio(){
+  if(audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  // 总线：先柔化高频，再压缩，避免手势快速切换时出现毛刺和爆音
+  const comp = audioCtx.createDynamicsCompressor();
+  comp.threshold.value = -20; comp.knee.value = 18; comp.ratio.value = 3.5;
+  comp.attack.value = 0.008; comp.release.value = 0.25;
+
+  const tone = audioCtx.createBiquadFilter();
+  tone.type = "lowpass"; tone.frequency.value = 4800; tone.Q.value = 0.15;
+
+  master = audioCtx.createGain();
+  master.gain.value = 0.85;
+  tone.connect(master); master.connect(comp); comp.connect(audioCtx.destination);
+
+  bus = audioCtx.createGain();
+  bus.gain.value = 1;
+  bus.connect(tone);
+
+  // 共享混响：所有声部都走一点湿声，听感立刻变柔和
+  reverb = audioCtx.createConvolver();
+  reverb.buffer = makeRoom(2.8, 2.6);
+  reverbGain = audioCtx.createGain();
+  reverbGain.gain.value = 0.32;
+  reverb.connect(reverbGain); reverbGain.connect(tone);
+}
+function makeRoom(dur, decay){
+  const rate = audioCtx.sampleRate;
+  const len = Math.floor(rate * dur);
+  const buf = audioCtx.createBuffer(2, len, rate);
+  const fade = rate * 0.02;
+  for(let ch = 0; ch < 2; ch++){
+    const d = buf.getChannelData(ch);
+    for(let i = 0; i < len; i++){
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay) * Math.min(1, i / fade);
+    }
+  }
+  return buf;
+}
+// 统一出口：干声进 bus，湿声进 reverb
+function out(node, wet){
+  node.connect(bus);
+  if(wet > 0){
+    const s = audioCtx.createGain();
+    s.gain.value = wet;
+    node.connect(s); s.connect(reverb);
+  }
+}
+async function ensureAudio(){
+  initAudio();
+  if(audioCtx.state === "suspended"){ try{ await audioCtx.resume(); }catch(e){} }
+  return audioCtx;
+}
+function makePan(pan){
+  if(audioCtx.createStereoPanner){
+    const p = audioCtx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    return p;
+  }
+  return audioCtx.createGain();
+}
+
+// —— 与桌面端 core.py 一致的指弯角判定 ——
+function bend(a,b,c){
+  const ux=a[0]-b[0], uy=a[1]-b[1], vx=c[0]-b[0], vy=c[1]-b[1];
+  const d=Math.hypot(ux,uy)*Math.hypot(vx,vy);
+  if(d<1e-8) return 0;
+  return Math.PI - Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy)/d)));
+}
+function curlChain(px){ return (bend(px[0],px[1],px[2]) + bend(px[1],px[2],px[3]))/Math.PI; }
+function analyze(points){
+  const asp=4/3;
+  const px=points.map(p=>[p.x*asp,p.y]);
+  const values=[1,5,9,13].map(i=>curlChain([px[i],px[i+1],px[i+2],px[i+3],px[i+4]]));
+  const palm=Math.hypot(px[5][0]-px[17][0],px[5][1]-px[17][1])||1e-6;
+  const thumbExt=Math.hypot(px[4][0]-px[17][0],px[4][1]-px[17][1])/palm>1.5;
+  const fingers=thumbExt+values.filter(v=>v<0.5).length;
+  const wrist=points[0];
+  const x=1-wrist.x, y=wrist.y;
+  const pinchD=Math.hypot(points[4].x-points[8].x,points[4].y-points[8].y)/palm;
+  const pinch=pinchD<0.35;
+  const fist=values.every(v=>v>0.80);
+  // 伸直判定：指尖到手腕的距离 > PIP 关节到手腕距离（蜷指指尖会收回靠近手腕）
+  const wristPx=px[0];
+  const dW=p=>Math.hypot(p[0]-wristPx[0],p[1]-wristPx[1]);
+  const tips=[8,12,16,20], pips=[6,10,14,18];
+  const ext=tips.map((t,i)=>dW(px[t])>dW(px[pips[i]])*1.03); // 食/中/环/小 是否伸直
+  const minor=points[9].x>points[0].x; // 手掌倾向：外倾=小和弦，内倾=大和弦
+  return {x,y,values,fingers,thumb:thumbExt,pinch,fist,pan:1-wrist.x,ext,minor};
+}
+function handNote(a){
+  const ch=currentChord().notes;
+  const tx=Math.max(0,Math.min(1,a.x));
+  const tone=ch[Math.min(ch.length-1,Math.floor(tx*ch.length))];
+  const octv=a.y<0.36?2:(a.y<0.68?1:0);
+  return tone+12*octv;
+}
+// 左手手势 → 和弦：伸 1/2/3/4 指分别对应主/属/小/下属，握拳=鼓点
+const CHORD_FUNC=["主和弦","属和弦","小和弦","下属和弦"];
+const VOICING=["原位","第一转位","七和弦","属七和弦"];
+function leftChord(a){
+  if(a.fist) return null;
+  const n=a.ext.filter(Boolean).length;
+  if(n===0) return null;
+  return CHORDS[Math.max(0,Math.min(CHORDS.length-1,n-1))];
+}
+function voicingIdx(a){
+  const n=a.ext.filter(Boolean).length;
+  return Math.max(0,Math.min(VOICING.length-1,n-1));
+}
+
+// 拨弦 / 贝斯：三角+正弦，低频厚、高频柔，不再用锯齿
+function pluck(freq,pan,kind){
+  if(!audioCtx) return;
+  const t=audioCtx.currentTime;
+  const panNode=makePan(pan);
+  const g=audioCtx.createGain();
+  const bass=kind==="bass";
+  const peak=bass?0.34:0.26;
+  const dur=bass?0.75:0.85;
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.linearRampToValueAtTime(peak,t+(bass?0.022:0.014));
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  const lp=audioCtx.createBiquadFilter();
+  lp.type="lowpass"; lp.frequency.value=bass?900:2700; lp.Q.value=0.25;
+  g.connect(lp); lp.connect(panNode);
+  out(panNode, bass?0.12:0.22);
+  const parts=bass
+    ? [{type:"sine",ratio:1,vol:1},{type:"triangle",ratio:2,vol:0.16}]
+    : [{type:"triangle",ratio:1,vol:1},{type:"sine",ratio:2,vol:0.2}];
+  parts.forEach(p=>{
+    const o=audioCtx.createOscillator();
+    o.type=p.type; o.frequency.value=freq*p.ratio;
+    const og=audioCtx.createGain(); og.gain.value=p.vol;
+    o.connect(og).connect(lp);
+    o.start(t); o.stop(t+dur+0.05);
+  });
+}
+function testSound(){
+  ensureAudio().then(()=>{
+    synthLead(midiFreq(72),0);   // C5 试听
+    setTimeout(()=>synthLead(midiFreq(67),0),220); // G4
+    setStatus("已播放合成器测试音，若仍无声请检查系统音量与默认输出设备");
+  });
+}
+function kick(){
+  if(!audioCtx) return;
+  const t=audioCtx.currentTime;
+  const osc=audioCtx.createOscillator();
+  const g=audioCtx.createGain();
+  osc.type="sine";
+  osc.frequency.setValueAtTime(115,t);
+  osc.frequency.exponentialRampToValueAtTime(46,t+0.2);
+  g.gain.setValueAtTime(0.58,t);
+  g.gain.exponentialRampToValueAtTime(0.0008,t+0.32);
+  osc.connect(g);
+  out(g,0);
+  osc.start(t); osc.stop(t+0.34);
+}
+// 右手 pad 单音：同音不重启，换音才重新起
+function startPad(freq,pan){
+  if(!audioCtx) return;
+  if(padFreq!==null && Math.abs(padFreq-freq)<0.6) return;
+  stopPad();
+  const t=audioCtx.currentTime;
+  const panNode=makePan(pan);
+  const g=audioCtx.createGain();
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(0.14,t+0.45);
+  const lp=audioCtx.createBiquadFilter();
+  lp.type="lowpass"; lp.frequency.value=1400; lp.Q.value=0.2;
+  const oscs=[];
+  [{type:"sine",ratio:1,detune:0,vol:1},
+   {type:"triangle",ratio:1,detune:5,vol:0.45}].forEach(p=>{
+    const o=audioCtx.createOscillator();
+    o.type=p.type;
+    o.frequency.value=freq*p.ratio; o.detune.value=p.detune;
+    const og=audioCtx.createGain(); og.gain.value=p.vol;
+    o.connect(og).connect(lp); o.start(t);
+    oscs.push(o);
+  });
+  lp.connect(g); g.connect(panNode);
+  out(panNode,0.3);
+  padNodes={oscs,g,panNode};
+  padFreq=freq;
+}
+function stopPad(){
+  if(!padNodes) return;
+  const t=audioCtx.currentTime, n=padNodes;
+  n.g.gain.cancelScheduledValues(t);
+  n.g.gain.setValueAtTime(n.g.gain.value,t);
+  n.g.gain.linearRampToValueAtTime(0.0001,t+0.35);
+  setTimeout(()=>{n.oscs.forEach(o=>{try{o.stop();}catch(e){}});},450);
+  padNodes=null; padFreq=null;
+}
+
+// Lead：三角+正弦+轻颤音，柔和不刺耳，右手旋律用
+function synthLead(freq, pan, vel){
+  if(!audioCtx) return;
+  const t=audioCtx.currentTime;
+  const level=typeof vel==="number"?vel:0.22;
+  const panNode=makePan(pan);
+  const lp=audioCtx.createBiquadFilter();
+  lp.type="lowpass"; lp.frequency.value=3000; lp.Q.value=0.2;
+  const g=audioCtx.createGain();
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.linearRampToValueAtTime(level,t+0.025);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+1.0);
+  [{type:"sine",ratio:1,detune:0,vol:0.9},{type:"triangle",ratio:1,detune:4,vol:0.5},{type:"sine",ratio:2,detune:0,vol:0.12}].forEach(p=>{
+    const o=audioCtx.createOscillator();
+    o.type=p.type;
+    o.frequency.value=freq*p.ratio; o.detune.value=p.detune;
+    const og=audioCtx.createGain(); og.gain.value=p.vol;
+    o.connect(og).connect(lp); o.start(t); o.stop(t+1.05);
+  });
+  // 慢速颤音，长音不呆板
+  const vib=audioCtx.createOscillator(), vg=audioCtx.createGain();
+  vib.frequency.value=5.2; vg.gain.value=3;
+  vib.connect(vg); vg.connect(lp.detune); vib.start(t); vib.stop(t+1.05);
+  lp.connect(g); g.connect(panNode);
+  out(panNode,0.28);
+}
+// 和弦 Pad：换和弦才重启，旧铺底交叉淡出（不再每帧重触发，消除电流噼啪声）
+function startChordPad(notes, pan){
+  if(!audioCtx) return;
+  const t=audioCtx.currentTime;
+  const panNode=makePan(pan);
+  const g=audioCtx.createGain();
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.linearRampToValueAtTime(0.15,t+0.55);
+  const lp=audioCtx.createBiquadFilter();
+  lp.type="lowpass"; lp.frequency.value=1500; lp.Q.value=0.2;
+  lp.connect(g); g.connect(panNode);
+  out(panNode,0.42);
+
+  const nodes=[];
+  notes.forEach(n=>{
+    const f=midiFreq(n);
+    [{type:"sine",ratio:1,detune:0,vol:1},
+     {type:"triangle",ratio:1,detune:6,vol:0.42},
+     {type:"sine",ratio:2,detune:-4,vol:0.16}].forEach(p=>{
+      const o=audioCtx.createOscillator();
+      o.type=p.type; o.frequency.value=f*p.ratio; o.detune.value=p.detune;
+      const og=audioCtx.createGain(); og.gain.value=p.vol;
+      o.connect(og).connect(lp); o.start(t);
+      // 每个音一条慢速微颤，铺底不呆板也不走音
+      const lfo=audioCtx.createOscillator(), lg=audioCtx.createGain();
+      lfo.frequency.value=0.1+Math.random()*0.12; lg.gain.value=2.2;
+      lfo.connect(lg); lg.connect(o.detune); lfo.start(t);
+      nodes.push(o,lfo);
+    });
+  });
+
+  // 上一组淡出并释放
+  chordPads.forEach(p=>{
+    try{
+      p.gain.gain.cancelScheduledValues(t);
+      p.gain.gain.setValueAtTime(p.gain.gain.value,t);
+      p.gain.gain.linearRampToValueAtTime(0.0001,t+0.7);
+    }catch(e){}
+    setTimeout(()=>{p.nodes.forEach(o=>{try{o.stop();}catch(e){}});},900);
+  });
+  chordPads=[{gain:g,nodes}];
+}
+function stopChordPad(){
+  if(!audioCtx||!chordPads.length) return;
+  const t=audioCtx.currentTime;
+  const pads=chordPads;
+  pads.forEach(p=>{
+    try{
+      p.gain.gain.cancelScheduledValues(t);
+      p.gain.gain.setValueAtTime(p.gain.gain.value,t);
+      p.gain.gain.linearRampToValueAtTime(0.0001,t+0.45);
+    }catch(e){}
+    setTimeout(()=>{p.nodes.forEach(o=>{try{o.stop();}catch(e){}});},650);
+  });
+  chordPads=[];
+}
+const CHAIN_COLORS=[[255,192,80],[99,205,255],[90,225,157],[247,137,198],[167,155,255],[140,179,240]];
+const TIP_IDX=[8,12,16,20];
+const TIP_LABEL=['C4','E4','G4','C5'];
+const GLOW_COLORS=[[255,192,80],[99,205,255],[90,225,157],[247,137,198]];
+function drawSkeleton(lm,a,chord){
+  if(!vjOn) return;
+  const w=canvas.width,h=canvas.height;
+  const pts=lm.map(p=>[w-p.x*w,p.y*h]);
+  const openness=Math.max(0,1-a.values.reduce((s,v)=>s+v,0)/4);
+  // 掌心光晕（大调暖 / 小调冷），与桌面端 draw() 一致
+  const cx=pts[9][0],cy=pts[9][1];
+  const aura=/Am/.test(chord.name)?'150,175,255':'255,200,130';
+  ctx.save();
+  ctx.globalAlpha=0.18*openness;
+  ctx.fillStyle=`rgb(${aura})`;
+  ctx.beginPath();ctx.arc(cx,cy,60+openness*120,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+  // 六色骨架链
+  CHAINS.forEach((chain,ci)=>{
+    ctx.strokeStyle=`rgb(${CHAIN_COLORS[ci].join(',')})`;
+    ctx.lineWidth=2;ctx.lineJoin='round';
+    ctx.beginPath();
+    chain.forEach((idx,k)=>{const[x,y]=pts[idx];k===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});
+    ctx.stroke();
+  });
+  // 白色关节点
+  ctx.fillStyle='#FAFAFF';
+  pts.forEach(([x,y])=>{ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fill();});
+  // 指尖发光 + 标签
+  a.values.forEach((lv,i)=>{
+    if(lv>0.12){
+      const[x,y]=pts[TIP_IDX[i]];
+      const g=8+lv*34,gc=GLOW_COLORS[i].join(',');
+      ctx.save();
+      ctx.globalAlpha=0.5*lv;
+      ctx.fillStyle=`rgb(${gc})`;
+      ctx.beginPath();ctx.arc(x,y,g,0,Math.PI*2);ctx.fill();
+      ctx.restore();
+      ctx.fillStyle='#FFFFFF';
+      ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=`rgb(${gc})`;
+      ctx.font='12px sans-serif';
+      ctx.fillText(TIP_LABEL[i],x+10,y-6);
+    }
+  });
+}
+
+function detect(){
+  if(!running) return;
+  if(!audioCtx) initAudio();
+  if(video.readyState>=2){
+    const res=recognizer.recognizeForVideo(video,performance.now());
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.save();
+    ctx.scale(-1,1); ctx.translate(-canvas.width,0);
+    ctx.drawImage(video,0,0,canvas.width,canvas.height);
+    ctx.restore();
+
+    const hands=res.handLandmarks||res.landmarks||[];
+    const cats=(res.handedness||res.handednesses||[]);
+    if(hands.length>0 && !expSent){ expSent=true; WJ.track('experience','hand-jam',{hands:hands.length}); }
+
+    // 拆分左右手：MediaPipe 给 Left/Right；缺标签时按出现顺序兜底
+    let leftHand=null, rightHand=null;
+    const pairs=hands.map((lm,i)=>{
+      const h=cats[i]; const cat=h&&h[0]?(h[0].categoryName||h[0].label||""):"";
+      return {lm,a:analyze(lm),cat};
+    });
+    pairs.forEach(p=>{
+      if(p.cat==="Left") leftHand=p;
+      else if(p.cat==="Right") rightHand=p;
+    });
+    if(!leftHand||!rightHand){
+      pairs.forEach(p=>{ if(!leftHand) leftHand=p; else if(!rightHand) rightHand=p; });
+    }
+
+    if(hands.length===0){
+      stopPad(); stopChordPad(); padOn=false; lastPinch=false; lastNote=null; activeChord=null; chordPadName=null;
+      noteNameEl.textContent="—";
+      chordNameEl.textContent=currentChord().name;
+      setStatus(`已送到 浏览器本地 · 通道 1 · 和弦 ${currentChord().name} · 识别到 ${hands.length} 只手`);
+    }
+
+    // 左手：伸指数量选和弦，合成器 Pad 持续铺底
+    if(leftHand){
+      const a=leftHand.a;
+      const raw=leftChord(a);
+      const chord=stabilizeChord(raw, performance.now());
+      if(chord){
+        activeChord=chord;
+        drawSkeleton(leftHand.lm,a,chord);
+        // 同一和弦不重复触发；只有换和弦才重新铺底
+        if(chordPadName!==chord.name){
+          chordPadName=chord.name;
+          startChordPad(chord.notes,a.pan);
+        }
+        const ci=CHORDS.indexOf(chord);
+        chordNameEl.textContent=chord.name;
+        setStatus(`左手和弦 ${chord.name} · ${CHORD_FUNC[ci]}${a.minor?" · 倾向小":" · 倾向大"} · 伸 ${a.ext.filter(Boolean).length} 指`);
+      } else {
+        activeChord=null; chordPadName=null; stopChordPad();
+        drawSkeleton(leftHand.lm,a,currentChord());
+        setStatus(a.fist ? "左手握拳 · 鼓点" : "左手未成形 · 请伸直 1–4 指");
+      }
+    } else {
+      activeChord=null; chordPadName=null; stopChordPad(); stableChord=null; candChord=null;
+    }
+
+    // 右手：弹旋律，柔和 Lead 为主
+    if(rightHand){
+      const a=rightHand.a;
+      const note=handNote(a);
+      const freq=midiFreq(note);
+      drawSkeleton(rightHand.lm,a,currentChord());
+      noteNameEl.textContent=noteName(note);
+
+      if(a.fist && audioCtx.currentTime-lastKick>0.32){ kick(); lastKick=audioCtx.currentTime; }
+
+      const now=audioCtx.currentTime;
+      const noteChanged=note!==lastNote && now-lastNoteT>0.18;
+      if(!a.fist && (a.pinch || noteChanged)){
+        // 捏合=重音，划过=轻触，力度分明就不会糊成一团
+        const vel=a.pinch?0.3:0.17;
+        if(timbre==="synth") synthLead(freq,a.pan,vel);
+        else if(timbre==="pad") startPad(freq,a.pan);
+        else if(timbre==="bass") pluck(freq,a.pan,"bass");
+        else if(timbre==="pluck") pluck(freq,a.pan,"pluck");
+      }
+      if(noteChanged){ lastNote=note; lastNoteT=now; }
+      if(timbre==="pad" && !a.fist && !a.pinch){ startPad(freq,a.pan); }
+
+      setStatus(`右手旋律 ${noteName(note)} · ${VOICING[voicingIdx(a)]} · 左手和弦 ${currentChord().name} · 伸 ${a.ext.filter(Boolean).length} 指`);
+    } else {
+      noteNameEl.textContent="—";
+    }
+  }
+  raf=requestAnimationFrame(detect);
+}
+
+async function start(){
+  try{
+    setStatus("加载识别模型…");
+    const fileset=await FilesetResolver.forVisionTasks(
+      "https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+    );
+    recognizer=await GestureRecognizer.createFromOptions(fileset,{
+      baseOptions:{ modelAssetPath:"/gesture_recognizer.task", delegate:"CPU" },
+      runningMode:"VIDEO", numHands:2,
+      minHandDetectionConfidence:0.4, minHandPresenceConfidence:0.4, minTrackingConfidence:0.5
+    });
+    await ensureAudio();
+    setStatus("打开摄像头…");
+    stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:"user"},audio:false});
+    video.srcObject=stream;
+    await video.play();
+    running=true;
+    hint.style.display="none";
+    detect();
+  }catch(e){
+    console.error(e);
+    setStatus("启动失败："+(e.message||e),true);
+  }
+}
+function stop(){
+  running=false; cancelAnimationFrame(raf); stopPad(); stopChordPad(); activeChord=null;
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  video.srcObject=null;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  hint.style.display="flex"; lastNote=null;
+  setStatus("已停止");
+}
+
+testSoundBtn.addEventListener("click", testSound);
+window.addEventListener("pointerdown", ()=>{ if(audioCtx && audioCtx.state==="suspended") audioCtx.resume(); });
+window.addEventListener("keydown", ()=>{ if(audioCtx && audioCtx.state==="suspended") audioCtx.resume(); });
+start();
+
+/* 体验反馈 */
+let fbRating=0, fbSent=false;
+const fbStars=document.getElementById('fbStars');
+const fbComment=document.getElementById('fbComment');
+const fbBtn=document.getElementById('fbBtn');
+const fbOk=document.getElementById('fbOk');
+fbStars.addEventListener('click', e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  fbRating=Number(b.dataset.r);
+  [...fbStars.children].forEach((x,i)=>x.classList.toggle('on', i<fbRating));
+});
+fbBtn.addEventListener('click', ()=>{
+  if(fbSent){ return; }
+  if(!fbRating){ fbOk.textContent='先点个星再提交'; return; }
+  WJ.track('feedback','hand-jam',{rating:fbRating, comment:fbComment.value.trim()});
+  fbSent=true; fbOk.textContent='收到，谢谢反馈！'; fbBtn.disabled=true;
+});
+</script>
+</body>
+</html>

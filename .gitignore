@@ -15,6 +15,39 @@ app/_err.log
 app/*.wav
 app/*.png
 
+# 本地排查/诊断脚本（含本机路径，不入库）
+app/check_now.ps1
+app/compile_check.ps1
+app/grep_open.ps1
+app/grep_open2.ps1
+app/grep_runtime.ps1
+app/ls_all.ps1
+app/ls_app.ps1
+app/ls_log.ps1
+app/set_dev.ps1
+app/snap.ps1
+app/tail_log.ps1
+app/win_all.ps1
+app/win_snap.ps1
+app/focus_app.ps1
+app/ps_list.ps1
+app/enum_wins.ps1
+app/launch.ps1
+app/restart.ps1
+app/dev_list.py
+app/open_test.py
+app/record.py
+app/diag_aiff.py
+app/diag_drum.py
+app/diag_loops.py
+app/diag_piano.py
+app/diag_synth.py
+app/sweep.py
+app/beep.py
+app/audiotest.py
+app/render_piano.py
+app/list_midi.py
+
 # 音频解码缓存（可再生）
 assets/music/.cache/
 

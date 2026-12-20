@@ -1274,12 +1274,6 @@ QScrollBar::handle:vertical{background:#242432;}
             _pd=math.hypot((_p8[0]-_t4[0])*_asp,_p8[1]-_t4[1])/_palm
             _pn=float(max(0.0,min(1.0,1.0-(_pd-0.20)/0.70)))
             self.synth.pinch=0.65*float(getattr(self.synth,'pinch',0.0))+0.35*_pn
-            if now_fist-getattr(self,'_dbg_t',0.0)>0.5:
-                self._dbg_t=now_fist
-                try:
-                    with open(r'C:\Users\west\Documents\Trae-CN\temp_20261102_01\hf_dbg.txt','a') as _fh:
-                        _fh.write(f'{now_fist:.1f} pinch={self.synth.pinch:.2f} slide={self.synth.slide:.2f} motion={self.synth.motion:.2f} pd={_pd:.2f} palm={_palm:.3f} pts={len(_p)}\n')
-                except Exception: pass
             # ---- 四个角 = 四种表演预设 ----
             cx=(0.5-wx)*2.0; cy=(wrist_y-0.5)*2.0      # 预览画面是镜像的，左右要翻回来
             corner=None; camt=0.0

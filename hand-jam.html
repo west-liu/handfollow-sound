@@ -198,7 +198,7 @@ let recognizer = null, stream = null, raf = 0, running = false;
 let timbre = "synth", vjOn = true;
 let lastPinch = false, padOn = false, lastKick = 0;
 let lastNote = null, lastNoteT = 0;
-let audioCtx = null, master = null, bus = null, reverb = null, reverbGain = null, padNodes = null, padFreq = null;
+let audioCtx = null, master = null, bus = null, reverb = null, reverbGain = null, echo = null, padNodes = null, padFreq = null;
 let chordPads = [], activeChord = null, chordPadName = null;
 let candChord=null, candSince=0, stableChord=null;
 
@@ -256,6 +256,14 @@ function initAudio(){
   reverbGain = audioCtx.createGain();
   reverbGain.gain.value = 0.32;
   reverb.connect(reverbGain); reverbGain.connect(tone);
+
+  // 旋律专用短延迟，让右手每次拨动都听得见，不被铺底埋掉
+  echo = audioCtx.createDelay(1.0);
+  echo.delayTime.value = 0.3;
+  const fb = audioCtx.createGain(); fb.gain.value = 0.26;
+  const damp = audioCtx.createBiquadFilter();
+  damp.type = "lowpass"; damp.frequency.value = 2200;
+  echo.connect(damp); damp.connect(fb); fb.connect(echo); damp.connect(tone);
 }
 function makeRoom(dur, decay){
   const rate = audioCtx.sampleRate;
@@ -311,7 +319,7 @@ function analyze(points){
   const wrist=points[0];
   const x=1-wrist.x, y=wrist.y;
   const pinchD=Math.hypot(points[4].x-points[8].x,points[4].y-points[8].y)/palm;
-  const pinch=pinchD<0.35;
+  const pinch=pinchD<0.42;
   const fist=values.every(v=>v>0.80);
   // 伸直判定：指尖到手腕的距离 > PIP 关节到手腕距离（蜷指指尖会收回靠近手腕）
   const wristPx=px[0];
@@ -323,9 +331,11 @@ function analyze(points){
 }
 function handNote(a){
   const ch=currentChord().notes;
-  const tx=Math.max(0,Math.min(1,a.x));
+  // 手的横向行程本来就窄，把 0.5 附近放大，否则永远粘在同一个音上
+  const tx=Math.max(0,Math.min(1,0.5+(a.x-0.5)*2.4));
   const tone=ch[Math.min(ch.length-1,Math.floor(tx*ch.length))];
-  const octv=a.y<0.36?2:(a.y<0.68?1:0);
+  const yy=Math.max(0,Math.min(1,0.5+(a.y-0.5)*1.8));
+  const octv=yy<0.34?2:(yy<0.66?1:0);
   return tone+12*octv;
 }
 // 左手手势 → 和弦：伸 1/2/3/4 指分别对应主/属/小/下属，握拳=鼓点
@@ -431,27 +441,43 @@ function stopPad(){
 function synthLead(freq, pan, vel){
   if(!audioCtx) return;
   const t=audioCtx.currentTime;
-  const level=typeof vel==="number"?vel:0.22;
+  const level=typeof vel==="number"?vel:0.34;
   const panNode=makePan(pan);
   const lp=audioCtx.createBiquadFilter();
-  lp.type="lowpass"; lp.frequency.value=3000; lp.Q.value=0.2;
+  lp.type="lowpass"; lp.frequency.value=3800; lp.Q.value=0.2;
   const g=audioCtx.createGain();
   g.gain.setValueAtTime(0.0001,t);
-  g.gain.linearRampToValueAtTime(level,t+0.025);
-  g.gain.exponentialRampToValueAtTime(0.0001,t+1.0);
-  [{type:"sine",ratio:1,detune:0,vol:0.9},{type:"triangle",ratio:1,detune:4,vol:0.5},{type:"sine",ratio:2,detune:0,vol:0.12}].forEach(p=>{
+  g.gain.linearRampToValueAtTime(level,t+0.022);
+  g.gain.linearRampToValueAtTime(level*0.72,t+0.2);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+1.25);
+  [{type:"sine",ratio:1,detune:0,vol:0.95},{type:"triangle",ratio:1,detune:4,vol:0.55},{type:"sine",ratio:2,detune:0,vol:0.18}].forEach(p=>{
     const o=audioCtx.createOscillator();
     o.type=p.type;
     o.frequency.value=freq*p.ratio; o.detune.value=p.detune;
     const og=audioCtx.createGain(); og.gain.value=p.vol;
-    o.connect(og).connect(lp); o.start(t); o.stop(t+1.05);
+    o.connect(og).connect(lp); o.start(t); o.stop(t+1.3);
   });
   // 慢速颤音，长音不呆板
   const vib=audioCtx.createOscillator(), vg=audioCtx.createGain();
   vib.frequency.value=5.2; vg.gain.value=3;
-  vib.connect(vg); vg.connect(lp.detune); vib.start(t); vib.stop(t+1.05);
+  vib.connect(vg); vg.connect(lp.detune); vib.start(t); vib.stop(t+1.3);
   lp.connect(g); g.connect(panNode);
-  out(panNode,0.28);
+  out(panNode,0.34);
+  // 旋律加一点短延迟，压过铺底、听得清
+  if(echo){ const s=audioCtx.createGain(); s.gain.value=0.16; g.connect(s); s.connect(echo); }
+  duckPad();
+}
+// 侧链：旋律响起时把铺底压低，避免右手被和弦埋掉
+function duckPad(){
+  if(!audioCtx||!chordPads.length) return;
+  const t=audioCtx.currentTime;
+  chordPads.forEach(p=>{
+    const a=p.gain.gain;
+    a.cancelScheduledValues(t);
+    a.setValueAtTime(Math.max(a.value,0.02),t);
+    a.linearRampToValueAtTime(0.045,t+0.06);
+    a.linearRampToValueAtTime(0.15,t+0.55);
+  });
 }
 // 和弦 Pad：换和弦才重启，旧铺底交叉淡出（不再每帧重触发，消除电流噼啪声）
 function startChordPad(notes, pan){
@@ -571,18 +597,23 @@ function detect(){
     const cats=(res.handedness||res.handednesses||[]);
     if(hands.length>0 && !expSent){ expSent=true; WJ.track('experience','hand-jam',{hands:hands.length}); }
 
-    // 拆分左右手：MediaPipe 给 Left/Right；缺标签时按出现顺序兜底
+    // 拆分左右手：自拍镜像下 MediaPipe 的 Left/Right 标签与真实手相反，这里对调
     let leftHand=null, rightHand=null;
     const pairs=hands.map((lm,i)=>{
       const h=cats[i]; const cat=h&&h[0]?(h[0].categoryName||h[0].label||""):"";
       return {lm,a:analyze(lm),cat};
     });
     pairs.forEach(p=>{
-      if(p.cat==="Left") leftHand=p;
-      else if(p.cat==="Right") rightHand=p;
+      if(p.cat==="Left") rightHand=p;
+      else if(p.cat==="Right") leftHand=p;
     });
+    // 只识别到一只手时按位置兜底：镜像后左手在画面左侧（a.x 小 = 原始 x 大）
     if(!leftHand||!rightHand){
-      pairs.forEach(p=>{ if(!leftHand) leftHand=p; else if(!rightHand) rightHand=p; });
+      pairs.forEach(p=>{
+        const isLeftSide = p.a.x < 0.5;
+        if(isLeftSide){ if(!leftHand) leftHand=p; else if(!rightHand) rightHand=p; }
+        else{ if(!rightHand) rightHand=p; else if(!leftHand) leftHand=p; }
+      });
     }
 
     if(hands.length===0){
@@ -628,10 +659,10 @@ function detect(){
       if(a.fist && audioCtx.currentTime-lastKick>0.32){ kick(); lastKick=audioCtx.currentTime; }
 
       const now=audioCtx.currentTime;
-      const noteChanged=note!==lastNote && now-lastNoteT>0.18;
+      const noteChanged=note!==lastNote && now-lastNoteT>0.14;
       if(!a.fist && (a.pinch || noteChanged)){
         // 捏合=重音，划过=轻触，力度分明就不会糊成一团
-        const vel=a.pinch?0.3:0.17;
+        const vel=a.pinch?0.42:0.26;
         if(timbre==="synth") synthLead(freq,a.pan,vel);
         else if(timbre==="pad") startPad(freq,a.pan);
         else if(timbre==="bass") pluck(freq,a.pan,"bass");
@@ -640,7 +671,7 @@ function detect(){
       if(noteChanged){ lastNote=note; lastNoteT=now; }
       if(timbre==="pad" && !a.fist && !a.pinch){ startPad(freq,a.pan); }
 
-      setStatus(`右手旋律 ${noteName(note)} · ${VOICING[voicingIdx(a)]} · 左手和弦 ${currentChord().name} · 伸 ${a.ext.filter(Boolean).length} 指`);
+      setStatus(`右手旋律 ${noteName(note)}${a.pinch?" · 捏合重音":""} · 左手和弦 ${currentChord().name}`);
     } else {
       noteNameEl.textContent="—";
     }
